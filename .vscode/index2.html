@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>GitHub Repo Explorer</title>
+  <style>
+    :root{
+      --bg:#0d1117; --panel:#161b22; --muted:#8b949e; --text:#c9d1d9; --accent:#2f81f7; --danger:#f85149; --ok:#3fb950; --border:#30363d;
+      --radius:14px; --radius-sm:10px; --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background:linear-gradient(180deg,#0b0f15, #0d1117 35% 100%);
+      color:var(--text);
+    }
+    header{
+      position:sticky; top:0; z-index:5;
+      background:rgba(13,17,23,.85); backdrop-filter: blur(10px);
+      border-bottom:1px solid var(--border);
+    }
+    .wrap{max-width:1100px; margin:0 auto; padding:18px 16px}
+    .row{display:flex; gap:12px; flex-wrap:wrap; align-items:center}
+    .search{
+      display:flex; gap:10px; width:100%; flex-wrap:wrap; align-items:center
+    }
+    .search input[type="text"]{
+      flex:1; min-width:220px; padding:14px 14px; border:1px solid var(--border);
+      border-radius:var(--radius-sm); background:#0b0f15; color:var(--text); outline:none;
+    }
+    .search input[type="password"]{
+      width:280px; min-width:220px; padding:10px 12px; border:1px solid var(--border);
+      border-radius:10px; background:#0b0f15; color:var(--text); outline:none;
+    }
+    .search button{
+      padding:12px 16px; border:1px solid #2b6adf; background:var(--accent); color:white; border-radius:12px; cursor:pointer; font-weight:600;
+    }
+    .search .hint{font-size:12px; color:var(--muted)}
+    main{padding:20px 16px}
+    .grid{
+      display:grid; grid-template-columns: 1fr; gap:16px;
+    }
+    @media (min-width: 900px){
+      .grid{grid-template-columns: 360px 1fr;}
+    }
+    .panel{
+      background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow);
+    }
+    .panel h2{margin:0; font-size:16px; padding:14px 16px; border-bottom:1px solid var(--border); color:#e6edf3}
+    .panel .content{padding:16px}
+    .profile{
+      display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap;
+    }
+    .avatar{width:84px; height:84px; border-radius:50%; border:1px solid var(--border); background:#0b0f15; object-fit:cover}
+    .name{font-weight:700; font-size:18px}
+    .bio{color:var(--muted); margin-top:4px}
+    .stats{display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:10px; margin-top:14px}
+    .stat{padding:12px; border:1px solid var(--border); border-radius:10px; text-align:center; background:#0f141b}
+    .stat .k{font-weight:800; font-size:18px}
+    .languages{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
+    .chip{border:1px solid var(--border); background:#0f141b; padding:6px 10px; border-radius:999px; font-size:12px}
+    .muted{color:var(--muted)}
+    .repos{display:grid; grid-template-columns: 1fr; gap:12px}
+    .repo{
+      padding:14px; border:1px solid var(--border); border-radius:12px; background:#0f141b;
+      display:grid; grid-template-columns: 1fr auto; gap:10px; align-items:start;
+    }
+    .repo a.title{font-weight:700; color:#e6edf3; text-decoration:none}
+    .repo .meta{display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--muted)}
+    .badge{display:inline-flex; gap:6px; align-items:center}
+    .badge svg{width:14px; height:14px}
+    .right{text-align:right; white-space:nowrap; color:var(--muted); font-size:12px}
+    .skeleton{
+      position:relative; overflow:hidden; background:#0d1117; border-radius:10px; border:1px solid var(--border); height:70px;
+    }
+    .skeleton::after{
+      content:""; position:absolute; inset:0; background:linear-gradient(100deg, transparent 0, rgba(255,255,255,.06) 40%, transparent 80%);
+      transform:translateX(-100%); animation:loading 1.2s infinite;
+    }
+    @keyframes loading{to{transform:translateX(100%)}}
+    .error{background:#1a0e11; border:1px solid #3d1a20; color:#ffb3b8; padding:12px; border-radius:10px}
+    .controls{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px}
+    .toggle{display:flex; gap:8px; align-items:center; font-size:12px; color:var(--muted)}
+    footer{padding:20px 16px; text-align:center; color:var(--muted); font-size:12px}
+    .small{font-size:12px}
+    .pill{display:inline-block; padding:2px 8px; border-radius:999px; border:1px solid var(--border); margin-left:6px}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <form id="searchForm" class="search" autocomplete="off">
+        <input id="username" type="text" placeholder="Search by GitHub username (e.g., torvalds)" required />
+        <button type="submit" aria-label="Search">Search</button>
+        <div class="controls">
+          <input id="token" type="password" placeholder="Optional: GitHub token for higher rate limit" />
+          <label class="toggle">
+            <input id="deepLang" type="checkbox" />
+            Improve language accuracy (extra API calls)
+          </label>
+          <span class="hint">Tip: authenticated requests get higher limits.</span>
+        </div>
+      </form>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="alert" class="error" style="display:none"></div>
+    <div class="grid">
+      <section class="panel">
+        <h2>User Profile</h2>
+        <div id="profile" class="content">
+          <div class="muted small">Search for a username to see their profile and stats.</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Repositories <span id="repoCount" class="pill muted"></span></h2>
+        <div class="content">
+          <div id="repoList" class="repos"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    Built with the GitHub REST API. This demo uses <span class="small">/users/{username}</span>,
+    <span class="small">/users/{username}/repos</span> and <span class="small">/repos/{owner}/{repo}/languages</span>.
+  </footer>
+
+<script>
+const $ = (sel) => document.querySelector(sel);
+const searchForm = $('#searchForm');
+const usernameInput = $('#username');
+const tokenInput = $('#token');
+const deepLangInput = $('#deepLang');
+const profileEl = $('#profile');
+const repoListEl = $('#repoList');
+const repoCountEl = $('#repoCount');
+const alertEl = $('#alert');
+
+const API = 'https://api.github.com';
+
+function fmtNum(n){ return n.toLocaleString(); }
+function fmtDate(iso){ try{ return new Date(iso).toLocaleString(); }catch{ return iso; } }
+function clearAlert(){ alertEl.style.display = 'none'; alertEl.textContent = ''; }
+function showAlert(msg){ alertEl.textContent = msg; alertEl.style.display = 'block'; }
+function withAuth(headers = {}) {
+  const token = tokenInput.value.trim();
+  return token ? { ...headers, Authorization: `Bearer ${token}` } : headers;
+}
+
+function skeletonList(count=5){
+  return Array.from({length:count}).map(()=>'<div class="skeleton"></div>').join('');
+}
+
+async function gh(url, opts={}){
+  const res = await fetch(url, { ...opts, headers: withAuth({ 'Accept': 'application/vnd.github+json' }) });
+  // capture basic rate info for debugging in console
+  console.debug('X-RateLimit:', res.headers.get('X-RateLimit-Remaining'), '/', res.headers.get('X-RateLimit-Limit'));
+  if(!res.ok){
+    const text = await res.text().catch(()=> '');
+    let msg = '';
+    try{ msg = JSON.parse(text).message; } catch { msg = text || res.statusText; }
+    const friendly = res.status === 404 ? 'User or resource not found.'
+                   : res.status === 403 && (msg||'').toLowerCase().includes('rate limit') ? 'API rate limit exceeded. Add a token to increase limits.'
+                   : `${res.status} ${res.statusText}: ${msg}`;
+    throw new Error(friendly);
+  }
+  return res.json();
+}
+
+async function fetchUser(username){
+  return gh(`${API}/users/${encodeURIComponent(username)}`);
+}
+
+// Fetch all public repos (paginated). Limit to first 500 to stay snappy.
+async function fetchAllRepos(username){
+  const perPage = 100; let page = 1; let all = [];
+  while(true){
+    const batch = await gh(`${API}/users/${encodeURIComponent(username)}/repos?per_page=${perPage}&page=${page}&sort=updated`);
+    all = all.concat(batch);
+    if(batch.length < perPage || page >= 5) break; // stop when last page or cap at 500
+    page++;
+  }
+  return all;
+}
+
+async function fetchRepoLanguages(owner, repo){
+  return gh(`${API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/languages`);
+}
+
+function computeStats(repos, deepLangMap=null){
+  const totals = { repos: repos.length, stars:0, forks:0, languages:{} };
+  for(const r of repos){
+    totals.stars += r.stargazers_count || 0;
+    totals.forks += r.forks_count || 0;
+    const lang = (r.language || '').trim();
+    if(lang) totals.languages[lang] = (totals.languages[lang] || 0) + 1;
+  }
+  // If deep language map provided, merge (byte-based)
+  if(deepLangMap){
+    totals.languages = {}; // recompute using bytes across sampled repos
+    for(const [lang, bytes] of Object.entries(deepLangMap)){
+      totals.languages[lang] = (totals.languages[lang] || 0) + bytes;
+    }
+  }
+  return totals;
+}
+
+function languagesToChips(langCounts, useBytes=false){
+  const entries = Object.entries(langCounts);
+  if(entries.length === 0) return '<span class="muted">No language data</span>';
+  // sort desc
+  entries.sort((a,b)=>b[1]-a[1]);
+  const top = entries.slice(0,8);
+  const total = top.reduce((s,[,v])=>s+v,0);
+  return top.map(([lang,val])=>{
+    const pct = useBytes ? Math.round((val/total)*100) : Math.round((val/total)*100);
+    return `<span class="chip">${lang} • ${pct}%</span>`;
+  }).join('');
+}
+
+function renderProfile(user, stats, followers){
+  profileEl.innerHTML = `
+    <div class="profile">
+      <img class="avatar" src="${user.avatar_url}" alt="${user.login}'s avatar" />
+      <div style="flex:1; min-width:220px">
+        <div class="name">${user.name || user.login} <span class="muted">@${user.login}</span></div>
+        ${user.bio ? `<div class="bio">${user.bio}</div>` : ''}
+        <div class="languages" id="langChips"></div>
+        <div class="stats">
+          <div class="stat"><div class="k">${fmtNum(stats.repos)}</div><div class="muted small">Public Repos</div></div>
+          <div class="stat"><div class="k">${fmtNum(stats.stars)}</div><div class="muted small">Total Stars (public)</div></div>
+          <div class="stat"><div class="k">${fmtNum(followers)}</div><div class="muted small">Followers</div></div>
+          <div class="stat"><div class="k">${fmtNum(stats.forks)}</div><div class="muted small">Total Forks</div></div>
+        </div>
+        <div class="controls" style="margin-top:10px">
+          <a class="chip" href="${user.html_url}" target="_blank" rel="noopener">View on GitHub</a>
+          ${user.blog ? `<a class="chip" href="${user.blog}" target="_blank" rel="noopener">Website</a>` : ''}
+          ${user.location ? `<span class="chip">${user.location}</span>` : ''}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderRepos(repos){
+  repoCountEl.textContent = repos.length ? `${repos.length}` : '';
+  if(repos.length === 0){
+    repoListEl.innerHTML = `<div class="muted">This user has no public repositories.</div>`;
+    return;
+  }
+  const html = repos.map(r => `
+    <article class="repo">
+      <div>
+        <a class="title" href="${r.html_url}" target="_blank" rel="noopener">${r.name}</a>
+        ${r.description ? `<div class="muted" style="margin-top:6px">${escapeHtml(r.description)}</div>` : ``}
+        <div class="meta" style="margin-top:8px">
+          <span class="badge" title="Stars">⭐ ${fmtNum(r.stargazers_count || 0)}</span>
+          <span class="badge" title="Forks">🍴 ${fmtNum(r.forks_count || 0)}</span>
+          ${r.language ? `<span class="badge" title="Primary language">🗣️ ${r.language}</span>` : ``}
+          <span class="badge" title="Open issues">❗ ${fmtNum(r.open_issues_count || 0)}</span>
+          <span class="badge" title="Visibility">${r.private ? 'Private' : 'Public'}</span>
+        </div>
+      </div>
+      <div class="right">Updated: ${fmtDate(r.updated_at)}</div>
+    </article>
+  `).join('');
+  repoListEl.innerHTML = html;
+}
+
+function escapeHtml(s){
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
+}
+
+// Main search handler
+searchForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = usernameInput.value.trim();
+  if(!username) return;
+  clearAlert();
+
+  // Loading UI
+  profileEl.innerHTML = skeletonList(2);
+  repoListEl.innerHTML = skeletonList(6);
+  repoCountEl.textContent = '';
+
+  try{
+    // 1) user + followers count
+    const user = await fetchUser(username);
+    // Followers count is on user object; we still read it there
+    const followers = user.followers ?? 0;
+
+    // 2) repos (paginated)
+    const repos = await fetchAllRepos(username);
+
+    // 3) (optional) deeper language scan via /languages on a sample
+    let deepLangMap = null;
+    if(deepLangInput.checked){
+      deepLangMap = {};
+      const sample = repos
+        .slice() // copy
+        .sort((a,b)=> (b.stargazers_count||0)-(a.stargazers_count||0))
+        .slice(0, 20); // cap extra calls
+      for(const r of sample){
+        try{
+          const langs = await fetchRepoLanguages(username, r.name);
+          for(const [lang, bytes] of Object.entries(langs)){
+            deepLangMap[lang] = (deepLangMap[lang] || 0) + bytes;
+          }
+        }catch(err){
+          // ignore individual repo language errors to be resilient
+          console.warn('languages failed for', r.full_name, err.message);
+        }
+      }
+    }
+
+    // 4) compute stats & render
+    const stats = computeStats(repos, deepLangMap);
+    renderProfile(user, stats, followers);
+    const langChips = $('#langChips');
+    langChips.innerHTML = deepLangMap
+      ? languagesToChips(stats.languages, true)
+      : languagesToChips(stats.languages, false);
+
+    renderRepos(repos);
+  }catch(err){
+    showAlert(err.message || 'Something went wrong.');
+    // Reset panels to helpful empty state
+    profileEl.innerHTML = `<div class="muted small">Search for a username to see their profile and stats.</div>`;
+    repoListEl.innerHTML = '';
+    repoCountEl.textContent = '';
+  }
+});
+</script>
+</body>
+</html>
